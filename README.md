@@ -164,6 +164,8 @@ The bundled Compose stack is a local demo. For a host you control, this reposito
 - [`deploy/nginx.conf`](deploy/nginx.conf) — static fallback plus `/v1` and `/healthz` proxy
 - [`.env.selfhost.example`](.env.selfhost.example) — database, JWT secret, proxy, Redis and AI settings
 
+The bundled nginx always proxies API calls and sends `X-Forwarded-For`. Set `TRUSTED_PROXIES` in `.env.selfhost` so the API uses client IPs for per-IP authentication rate limits. An empty or incorrect value makes users share the web container IP and its rate-limit buckets, allowing one client to consume the allowance and cause avoidable `429` responses for others. For the bundled private Compose network, an example is `TRUSTED_PROXIES=172.16.0.0/12,10.0.0.0/8,192.168.0.0/16`. Prefer precise proxy subnets, trust only networks your deployment controls, and do not blindly use broad ranges with a directly exposed API or a different proxy topology. Restart or recreate the API after changing this value.
+
 The **Self-hosting** page in the dashboard docs covers PostgreSQL, TLS, the first dashboard user, backups, Redis consistency and AI setup.
 
 ## Documentation

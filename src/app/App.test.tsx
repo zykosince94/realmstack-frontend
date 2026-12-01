@@ -128,8 +128,9 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: /save & publish/i }));
     expect(await screen.findByText("Saved and published configuration version 5.")).toBeInTheDocument();
     const writes = server.requests.filter((r) => r.method !== "GET" && r.path.startsWith(base));
-    expect(writes.map((r) => `${r.method} ${r.path}`)).toEqual([`PUT ${base}/configurations/draft`, `POST ${base}/configurations/publish`]);
+    expect(writes.map((r) => `${r.method} ${r.path}`)).toEqual([`POST ${base}/configurations/validate`, `PUT ${base}/configurations/draft`, `POST ${base}/configurations/publish`]);
     expect(writes[0].body).toEqual(edited);
+    expect(writes[1].body).toEqual(edited);
   });
 
   it("shows field-level errors when publishing fails validation", async () => {

@@ -148,30 +148,31 @@ export function exportConfiguration(config: Config, source: { project: string; s
 }
 
 /**
- * Reads an import file: a RealmStack export, or a bare configuration object (what the
- * JSON editor shows). Throws an Error with a message for the user when the file is not
- * a configuration. Only the shape is checked here; the server validates the contents
- * (references, cycles, reachable levels) when the draft is saved and published.
+ * Checks the complete configuration document used by imports and the raw JSON editor.
+ * Every collection is required: treating an omitted collection as empty would deactivate
+ * its live definitions on the next publish. Definition contents are validated by the API.
  */
-export function parseConfigurationFile(text: string): Config {
-  let data: unknown;
-  try { data = JSON.parse(text); } catch { throw new Error("The file is not valid JSON."); }
-  if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("The file does not contain a RealmStack configuration.");
+export function configurationFromJSON(data: unknown): Config {
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("The JSON does not contain a RealmStack configuration.");
   const file = data as Record<string, unknown>;
   let config = file;
   if ("format" in file) {
     if (file.format !== configFileFormat) throw new Error("The file is not a RealmStack configuration export.");
     if (typeof file.version === "number" && file.version > 1) throw new Error("The file was exported by a newer RealmStack and cannot be imported here.");
-    if (!file.config || typeof file.config !== "object") throw new Error("The export file has no configuration in it.");
+    if (!file.config || typeof file.config !== "object" || Array.isArray(file.config)) throw new Error("The export file has no configuration in it.");
     config = file.config as Record<string, unknown>;
   }
-  for (const key of ["items", "currencies", "progression", "leaderboards"] as const) {
-    if (!Array.isArray(config[key])) throw new Error(`The configuration needs an "${key}" list.`);
+  for (const key of ["items", "currencies", "progression", "leaderboards", "stats", "achievements", "quests"] as const) {
+    if (!Array.isArray(config[key])) throw new Error(`The configuration needs a "${key}" list.`);
   }
-  for (const key of ["stats", "achievements", "quests"] as const) {
-    if (key in config && !Array.isArray(config[key])) throw new Error(`"${key}" must be a list.`);
-  }
-  return { ...emptyConfig(), ...config } as Config;
+  return config as Config;
+}
+
+/** Reads a RealmStack export or a bare configuration object (what the JSON editor shows). */
+export function parseConfigurationFile(text: string): Config {
+  let data: unknown;
+  try { data = JSON.parse(text); } catch { throw new Error("The file is not valid JSON."); }
+  return configurationFromJSON(data);
 }
 
 /** How many definitions a configuration holds (the XP curve counts as one). */

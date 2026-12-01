@@ -114,7 +114,7 @@ a total count.
 | Limit | Default | Notes |
 |---|---|---|
 | Request body | 1 MiB | Larger bodies are refused |
-| Auth attempts | 30/minute per IP and route | `AUTH_RATE_LIMIT_PER_MINUTE` |
+| Auth attempts (register, login, refresh) | 30/minute per IP and route | `AUTH_RATE_LIMIT_PER_MINUTE` |
 | Project request quota | 1,200,000/minute | `project_quotas` or env defaults |
 | Project write quota | 600,000/minute | Every batch entry counts as a write |
 | Batch entries | 500 | `QUOTA_MAX_BATCH_ENTRIES` |

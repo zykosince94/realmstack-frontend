@@ -80,11 +80,21 @@ In the dashboard:
 4. Issue a server credential for the game backend.
 5. Create a player through the Test client or your game client.
 
-## 4. TLS and cookies
+## 4. TLS, cookies and proxies
 
-Terminate TLS at Caddy, nginx, Traefik or your cloud load balancer and forward to the web container. Set `TRUSTED_PROXIES` to the proxy addresses so rate limits use the client IP, and keep `APP_ENV=production` so the dashboard refresh cookie is `Secure`.
+Terminate TLS at Caddy, nginx, Traefik or your cloud load balancer and forward to the web container. Keep `APP_ENV=production` so the dashboard refresh cookie is `Secure`.
 
-The dashboard and API should share an origin. The supplied nginx config proxies `/v1` to the API; if you use separate origins, set `VITE_API_URL` at build time to the API origin the browser can reach.
+The bundled nginx always proxies API calls to the API service and sends `X-Forwarded-For`. Configure `TRUSTED_PROXIES` on the API so it accepts that header from the web container and uses client IPs for per-IP authentication rate limits. For the bundled private Compose network, an example is:
+
+```dotenv
+TRUSTED_PROXIES=172.16.0.0/12,10.0.0.0/8,192.168.0.0/16
+```
+
+Prefer precise proxy subnets where known. Trust only networks actually controlled by your deployment; do not blindly use these broad ranges if the API is exposed directly or you use a different proxy topology.
+
+With an empty or incorrect value, users appear to share the web container IP and therefore the same per-IP authentication rate-limit buckets. One client can consume the shared allowance, causing avoidable `429` responses for other users. Restart or recreate the API container after changing `.env.selfhost` so the new value takes effect.
+
+The dashboard and API should share an origin. If you use separate origins, set `VITE_API_URL` at build time to the API origin the browser can reach.
 
 ## 5. Environment
 
@@ -95,7 +105,7 @@ The dashboard and API should share an origin. The supplied nginx config proxies 
 | `DATABASE_DIRECT_URL` | Recommended | Direct connection for migrations/maintenance when using PgBouncer |
 | `APP_ENV` | Yes | Set `production`; `local` is for the demo |
 | `DEMO_MODE` | Yes | Set `false`; the seed runs only with `local` + `true` |
-| `TRUSTED_PROXIES` | Recommended | Proxy addresses allowed to supply `X-Forwarded-For` |
+| `TRUSTED_PROXIES` | Required with bundled nginx | Proxy networks allowed to supply `X-Forwarded-For`; required for client-IP authentication rate limits |
 | `DATABASE_REPLICA_URL` | Optional | Lag-tolerant reads |
 | `REDIS_URL` | Optional | Leaderboard rank projection; set on every instance or none |
 | `AI_ENCRYPTION_KEY` | Optional | Base64 32-byte key; leave empty to disable AI |
@@ -130,7 +140,7 @@ See **Operations** and **Production checklist** for the full detail.
 - [ ] A random `JWT_SECRET` of at least 32 characters
 - [ ] PostgreSQL TLS, least-privilege role and tested backups
 - [ ] HTTPS in front of the dashboard and API
-- [ ] `TRUSTED_PROXIES` matches the actual proxy
+- [ ] `TRUSTED_PROXIES` trusts only the actual proxy networks, including the bundled nginx network
 - [ ] Quotas sized for each tenant
 - [ ] Monitoring for 5xx, database saturation, replication lag and disk
 - [ ] Redis present on every instance or absent everywhere

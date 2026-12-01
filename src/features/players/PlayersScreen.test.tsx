@@ -283,6 +283,73 @@ describe("Players: management actions", () => {
     expect(await screen.findByText("Claimed the earned rewards of finished.")).toBeInTheDocument();
   });
 
+  it("retries an action whose outcome is unknown with the same Idempotency-Key, and a refused or finished one with a new key", async () => {
+    const claim = `POST ${player}/achievements/first_blood/claim`;
+    const answers = [apiError(503, "UNAVAILABLE"), done(), apiError(422, "ACHIEVEMENT_NOT_COMPLETE"), done()];
+    const { server, user, detail } = await openPlayer({
+      [`GET ${player}/achievements`]: { body: [
+        { key: "first_blood", hidden: false, status: "completed", claimable_by: "server", claimed_at: null, name: "First Blood", description: "", conditions: [], rewards: {}, progress: [] },
+      ] },
+      [claim]: () => answers.shift()!,
+    });
+    await user.click(within(detail).getByRole("tab", { name: /Achievements/ }));
+    const button = await within(detail).findByRole("button", { name: "Claim first_blood" });
+    const keys = async () => server.find("POST", `${player}/achievements/first_blood/claim`).map((r) => r.headers["Idempotency-Key"]);
+    // 503: the claim may have committed, so the retry must replay rather than pay twice.
+    await user.click(button);
+    await waitFor(async () => expect(await keys()).toHaveLength(1));
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+    await waitFor(async () => expect(await keys()).toHaveLength(2));
+    const [first, second] = await keys();
+    expect(second).toBe(first);
+    // It was accepted, so the next claim is a new operation; a 422 is a refusal, which also ends it.
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+    await waitFor(async () => expect(await keys()).toHaveLength(3));
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+    await waitFor(async () => expect(await keys()).toHaveLength(4));
+    const all = await keys();
+    expect(all[2]).not.toBe(first);
+    expect(all[3]).not.toBe(all[2]);
+  });
+
+  it("keeps the edited save text when the game wrote a newer version, and lets the admin choose", async () => {
+    const slot = { slot: "slot1", version: 3, size_bytes: 40, created_at: "2026-11-10T10:00:00Z", updated_at: "2026-11-17T10:00:00Z" };
+    let stored = { ...slot, data: { level: 5 } };
+    const { server, user, detail } = await openPlayer({
+      [`GET ${player}/saves`]: () => ({ body: [stored], meta: { max_slots: 10, max_bytes: 262144 } }),
+      [`GET ${player}/saves/slot1`]: () => ({ body: stored }),
+      [`PUT ${player}/saves/slot1`]: (request) => {
+        const sent = request.body as { data: unknown; expected_version: number };
+        if (sent.expected_version !== stored.version) return apiError(409, "SAVE_VERSION_CONFLICT", "newer", { current_version: stored.version });
+        stored = { ...stored, version: stored.version + 1, data: sent.data as { level: number } };
+        return { body: stored };
+      },
+    });
+    await user.click(within(detail).getByRole("tab", { name: /Saves/ }));
+    await user.click(await within(detail).findByRole("button", { name: "Open slot1" }));
+    const editor = await within(detail).findByRole("form", { name: "Save slot1" });
+    const data = await within(editor).findByLabelText(/^Data \(version 3\)/);
+    await user.clear(data);
+    await user.paste('{"level": 9}');
+    // The game saves in the meantime, so the admin's write is refused.
+    stored = { ...stored, version: 4, data: { level: 7 } };
+    await user.click(within(editor).getByRole("button", { name: "Save changes" }));
+    expect(await within(editor).findByRole("alert")).toHaveTextContent(/now version 4; your text started from version 3/);
+    // The repair text survives the refetch, and saving stays blocked until the admin chooses.
+    expect(within(editor).getByLabelText(/^Data \(version 4\)/)).toHaveValue('{"level": 9}');
+    expect(within(editor).getByRole("button", { name: "Save changes" })).toBeDisabled();
+    await user.click(within(editor).getByRole("button", { name: /Keep my text and save over version 4/ }));
+    await user.click(within(editor).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(server.find("PUT", `${player}/saves/slot1`)).toHaveLength(2));
+    expect((server.find("PUT", `${player}/saves/slot1`)[1].body as { expected_version: number }).expected_version).toBe(4);
+    expect(await screen.findByText("Saved slot1 (version 5).")).toBeInTheDocument();
+    // After a successful save the editor shows the stored save again.
+    await waitFor(() => expect(within(editor).getByLabelText(/^Data \(version 5\)/)).toHaveValue(JSON.stringify({ level: 9 }, null, 2)));
+  });
+
   it("edits a save with the version it loaded, refuses invalid JSON and deletes after confirmation", async () => {
     const slot = { slot: "slot1", version: 3, size_bytes: 40, created_at: "2026-11-10T10:00:00Z", updated_at: "2026-11-17T10:00:00Z" };
     const { server, user, detail } = await openPlayer({

@@ -259,8 +259,8 @@ export function SavesTab({ playerId }: { playerId: string }) {
           ))}</tbody>
         </table></div>
       )}
-      {/* Keyed by version: after a write the list refetches, the key changes and the editor reloads. */}
-      {opened && <SaveEditor key={`${opened.slot}:${opened.version}`} playerId={playerId} slot={opened.slot} />}
+      {/* Keyed by slot only: a version change must not remount the editor, or a refused save would throw away the text being repaired. */}
+      {opened && <SaveEditor key={opened.slot} playerId={playerId} slot={opened.slot} />}
     </>
   );
 }
@@ -271,8 +271,12 @@ function SaveEditor({ playerId, slot }: { playerId: string; slot: string }) {
   const act = usePlayerActions(playerId);
   const [text, setText] = useState<string | null>(null); // null until edited: show what was loaded
   const [issue, setIssue] = useState<string>();
+  // The version the edited text started from; the write is checked against it.
+  const [basedOn, setBasedOn] = useState<number | null>(null);
   const loaded = save.data;
   const shown = text ?? (loaded ? JSON.stringify(loaded.data, null, 2) : "");
+  // The stored save moved on while the text was being edited (the game wrote, or a write was refused).
+  const stale = text !== null && basedOn !== null && loaded !== undefined && loaded.version !== basedOn;
   function submit() {
     if (!loaded) return;
     let data: unknown;
@@ -287,17 +291,30 @@ function SaveEditor({ playerId, slot }: { playerId: string; slot: string }) {
       return;
     }
     setIssue(undefined);
-    void act.putSave(slot, data, loaded.version);
+    void act.putSave(slot, data, basedOn ?? loaded.version).then((saved) => {
+      if (saved) { setText(null); setBasedOn(null); }
+    });
+  }
+  function edit(value: string) {
+    if (text === null && loaded) setBasedOn(loaded.version);
+    setText(value);
   }
   return (
     <ActionForm label={`Save ${slot}`} onSubmit={submit}>
       {save.isPending ? <p className="empty-text">Loading the save…</p> : !loaded ? <p className="empty-text">This save could not be loaded.</p> : <>
         <label className="save-editor">Data (version {loaded.version})
-          <textarea value={shown} rows={12} spellCheck={false} onChange={(event) => setText(event.target.value)}
+          <textarea value={shown} rows={12} spellCheck={false} onChange={(event) => edit(event.target.value)}
             aria-invalid={issue ? true : undefined} aria-describedby={issue ? "save-issue" : undefined} />
           <FieldIssue id="save-issue" message={issue} />
         </label>
-        <button className="button primary" disabled={w.busy || text === null}>Save changes</button>
+        {stale && (
+          <div className="warning-note" role="alert">
+            <div><p>This save is now version {loaded.version}; your text started from version {basedOn}. Saving is refused until you choose.</p>
+            <button type="button" className="button secondary small" onClick={() => setBasedOn(loaded.version)}>Keep my text and save over version {loaded.version}</button>{" "}
+            <button type="button" className="button secondary small" onClick={() => { setText(null); setBasedOn(null); }}>Reload the stored save</button></div>
+          </div>
+        )}
+        <button className="button primary" disabled={w.busy || text === null || stale}>Save changes</button>
         <small>Saving checks that the game has not written a newer version.</small>
       </>}
     </ActionForm>

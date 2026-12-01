@@ -110,23 +110,45 @@ export function App() {
   // new access token; it runs on load, shortly before each expiry, and once when a request
   // says the token expired.
   const refreshTimer = useRef<number | undefined>(undefined);
+  const refreshing = useRef<Promise<boolean> | null>(null);
+  const tokenRef = useRef("");
+  const sessionEpoch = useRef(0);
+  const signingOut = useRef(false);
   const expire = useRef<(message: string) => void>(() => {});
   const startSession = useCallback((session: Session) => {
+    tokenRef.current = session.access_token;
     setToken(session.access_token);
     setUser(session.user);
     window.clearTimeout(refreshTimer.current);
+    const epoch = sessionEpoch.current;
     const seconds = Math.max(30, (session.expires_in ?? 900) - 60);
     refreshTimer.current = window.setTimeout(() => {
-      void resumeRef.current().then((ok) => { if (!ok) expire.current("Your session expired. Please sign in again."); });
+      void resumeRef.current().then((ok) => {
+        // A late failure from an older session must not sign out a newer one.
+        if (!ok && epoch === sessionEpoch.current && tokenRef.current) expire.current("Your session expired. Please sign in again.");
+      });
     }, seconds * 1000);
   }, []);
-  const resume = useCallback(async (): Promise<boolean> => {
-    try {
-      startSession(await unwrap(client.POST("/v1/auth/refresh", {})));
-      return true;
-    } catch {
-      return false;
-    }
+  const resume = useCallback((): Promise<boolean> => {
+    // Rotating a refresh cookie twice looks like token theft to the API. Startup,
+    // the expiry timer and every 401 therefore share one rotation.
+    if (refreshing.current) return refreshing.current;
+    const epoch = sessionEpoch.current;
+    const pending = (async (): Promise<boolean> => {
+      try {
+        const session = await unwrap(client.POST("/v1/auth/refresh", {}));
+        // Signing out while the request was in flight must not restore the session.
+        if (epoch !== sessionEpoch.current) return false;
+        startSession(session);
+        return true;
+      } catch {
+        return false;
+      } finally {
+        refreshing.current = null;
+      }
+    })();
+    refreshing.current = pending;
+    return pending;
   }, [startSession]);
   const resumeRef = useRef(resume);
   resumeRef.current = resume;
@@ -135,21 +157,45 @@ export function App() {
     return () => window.clearTimeout(refreshTimer.current);
   }, [resume]);
 
-  const signOut = useCallback((message?: string) => {
+  const signOut = useCallback(async (message?: string) => {
+    if (signingOut.current) return;
+    signingOut.current = true;
+    sessionEpoch.current += 1;
     window.clearTimeout(refreshTimer.current);
-    // End the server-side session too; signing out locally must not depend on it.
-    void client.POST("/v1/auth/logout", {}).catch(() => undefined);
-    setToken("");
-    setUser(null);
-    setProjectId("");
-    setEnvironmentId("");
-    setDemoPlayerId("");
-    setDemoPlayerToken("");
-    setScreen("dashboard");
-    queryClient.clear();
-    setNotice(message ? { kind: "error", message } : null);
+    let confirmed = true;
+    try {
+      await unwrap(client.POST("/v1/auth/logout", {}));
+    } catch {
+      confirmed = false;
+    } finally {
+      tokenRef.current = "";
+      setToken("");
+      setUser(null);
+      setProjectId("");
+      setEnvironmentId("");
+      setDemoPlayerId("");
+      setDemoPlayerToken("");
+      setScreen("dashboard");
+      queryClient.clear();
+      setNotice(message ? { kind: "error", message } : confirmed ? null : { kind: "error", message: "Signed out locally, but the server could not confirm sign-out. On a shared device, clear this site's cookies too." });
+      signingOut.current = false;
+    }
   }, [queryClient, setScreen]);
   expire.current = signOut;
+
+  // Scope keys deliberately exclude the token. Once React has rendered with the new
+  // token, retry only active queries whose previous request failed; the old closures
+  // would otherwise keep returning 401 even though the session was refreshed.
+  const previousToken = useRef("");
+  useEffect(() => {
+    const previous = previousToken.current;
+    previousToken.current = token;
+    if (!previous || previous === token || !token) return;
+    void queryClient.refetchQueries({
+      type: "active",
+      predicate: (query) => query.queryKey[0] === "scope" && query.state.status === "error",
+    });
+  }, [queryClient, token]);
 
   useEffect(() => { writeUIState({ screen, projectId, environmentId }); }, [screen, projectId, environmentId]);
 
@@ -163,13 +209,20 @@ export function App() {
   // A 401 for the dashboard token means the session expired: return to sign-in instead
   // of leaving the user on a page where every action fails. Player-token 401s are normal errors.
   const reportError = useCallback((error: unknown, fallback: string) => {
-    if (isExpiredSession(error, token)) {
-      // Try the refresh cookie once before giving up on the session.
-      void resume().then((ok) => { if (!ok) signOut("Your session expired. Please sign in again."); });
+    const attemptedToken = tokenRef.current;
+    const epoch = sessionEpoch.current;
+    if (isExpiredSession(error, attemptedToken)) {
+      // Try the refresh cookie once before giving up on the session. tokenRef keeps
+      // this callback stable, so an old query error is not reported again on refresh.
+      void resume().then((ok) => {
+        if (!ok && epoch === sessionEpoch.current && tokenRef.current === attemptedToken && tokenRef.current) {
+          void signOut("Your session expired. Please sign in again.");
+        }
+      });
       return;
     }
     setNotice({ kind: "error", message: describeError(error, fallback) });
-  }, [token, signOut, resume]);
+  }, [signOut, resume]);
 
   const run = useCallback(async (work: () => Promise<void>) => {
     setBusy(true);
@@ -267,7 +320,7 @@ export function App() {
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <div className="user-card"><div className="avatar">{email.slice(0, 1).toUpperCase()}</div><div className="user-meta"><b>{email}</b><small>Workspace owner</small></div><button className="icon-button" title="Sign out" onClick={() => signOut()}><LogOut size={18} /></button></div>
+          <div className="user-card"><div className="avatar">{email.slice(0, 1).toUpperCase()}</div><div className="user-meta"><b>{email}</b><small>Workspace owner</small></div><button className="icon-button" title="Sign out" onClick={() => void signOut()}><LogOut size={18} /></button></div>
           <div className="version">REALMSTACK <span>•</span> DEVELOPER CONSOLE</div>
         </div>
       </aside>
@@ -278,7 +331,7 @@ export function App() {
             {project && <button className="button secondary" onClick={() => setCreatingProject(true)}><Plus size={16} /> New project</button>}
             {projects.length > 0 && <select aria-label="Project" value={project?.id ?? ""} onChange={(event) => setProjectId(event.target.value)}>{projects.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</select>}
             {environments.length > 0 && <select aria-label="Environment" value={environment?.id ?? ""} onChange={(event) => setEnvironmentId(event.target.value)}>{environments.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</select>}
-            <UserMenu email={email} onDocs={() => setScreen("docs")} onSettings={() => setScreen("settings")} onSignOut={() => signOut()} />
+            <UserMenu email={email} onDocs={() => setScreen("docs")} onSettings={() => setScreen("settings")} onSignOut={() => void signOut()} />
           </div>
         </header>
         {creatingProject && <CreateProjectModal token={token} busy={busy} run={run} onClose={() => setCreatingProject(false)} onCreated={(created) => { selectProject(created); setCreatingProject(false); }} />}

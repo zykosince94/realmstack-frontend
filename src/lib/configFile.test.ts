@@ -11,10 +11,16 @@ describe("configuration files", () => {
     expect(parseConfigurationFile(JSON.stringify(file))).toEqual(config);
   });
 
-  it("accepts a bare configuration and fills the optional lists", () => {
-    const bare = { items: [], currencies: [], progression: [], leaderboards: [] };
-    expect(parseConfigurationFile(JSON.stringify(bare))).toEqual(emptyConfig());
+  it("accepts a complete bare configuration", () => {
+    expect(parseConfigurationFile(JSON.stringify(config))).toEqual(config);
     expect(definitionCount(config)).toBe(2);
+  });
+
+  it("refuses partial documents instead of empty-filling omitted collections", () => {
+    for (const key of ["items", "currencies", "progression", "leaderboards", "stats", "achievements", "quests"]) {
+      const incomplete = Object.fromEntries(Object.entries(emptyConfig()).filter(([name]) => name !== key));
+      expect(() => parseConfigurationFile(JSON.stringify(incomplete))).toThrow(`"${key}"`);
+    }
   });
 
   it("explains what is wrong with a file that is not a configuration", () => {
@@ -24,6 +30,6 @@ describe("configuration files", () => {
     expect(() => parseConfigurationFile(JSON.stringify({ format: configFileFormat, version: 2, config }))).toThrow("newer RealmStack");
     expect(() => parseConfigurationFile(JSON.stringify({ format: configFileFormat, version: 1 }))).toThrow("no configuration");
     expect(() => parseConfigurationFile(JSON.stringify({ items: [] }))).toThrow("\"currencies\"");
-    expect(() => parseConfigurationFile(JSON.stringify({ items: [], currencies: [], progression: [], leaderboards: [], quests: {} }))).toThrow("\"quests\" must be a list");
+    expect(() => parseConfigurationFile(JSON.stringify({ items: [], currencies: [], progression: [], leaderboards: [], stats: [], achievements: [], quests: {} }))).toThrow("The configuration needs a \"quests\" list");
   });
 });

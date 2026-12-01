@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Boxes, Download, History, KeyRound, Plus, Rocket, RotateCcw, ShieldCheck, Upload } from "lucide-react";
 import { authHeaders, client, unwrap } from "../../api/client";
+import { ApiError } from "../../api/errors";
 import type { Config } from "../../api/types";
 import { useWorkspace } from "../../app/workspace";
 import { PageTitle, Panel } from "../../components/ui";
 import { AIProviderPanel } from "../ai-config/AIProviderPanel";
 import { keys, useCredentials, useDraft, useInvalidate, useVersions } from "../../hooks/queries";
-import { definitionCount, downloadJSON, exportConfiguration, parseConfigurationFile, readFileText } from "../../lib/config";
+import { configurationFromJSON, definitionCount, downloadJSON, exportConfiguration, parseConfigurationFile, readFileText } from "../../lib/config";
 
 export function Settings() {
   const w = useWorkspace();
@@ -34,13 +35,17 @@ export function Settings() {
     if (draft.data) setRaw(JSON.stringify(draft.data, null, 2));
   }, [draft.data]);
 
-  /** Parses the editor text and stores it as the draft. */
+  /** Checks exactly what will be saved without changing the stored draft. */
+  async function validateConfiguration(config: Config) {
+    const report = await unwrap(client.POST("/v1/projects/{projectId}/environments/{envId}/configurations/validate", { ...dashboard, params: { path }, body: config }), w.token);
+    if (!report.valid) throw new ApiError("The configuration is invalid.", 422, "INVALID_CONFIGURATION", w.token, report.errors);
+  }
+  /** Parses and validates the editor text before storing it as the draft. */
   async function storeDraft() {
-    let parsed: Config;
-    try { parsed = JSON.parse(raw) as Config; } catch { throw new Error("Configuration is not valid JSON."); }
-    if (!Array.isArray(parsed.items) || !Array.isArray(parsed.currencies) || !Array.isArray(parsed.leaderboards) || !Array.isArray(parsed.progression)) {
-      throw new Error("Configuration must include items, currencies, progression, and leaderboards arrays.");
-    }
+    let data: unknown;
+    try { data = JSON.parse(raw); } catch { throw new Error("Configuration is not valid JSON."); }
+    const parsed = configurationFromJSON(data);
+    await validateConfiguration(parsed);
     await unwrap(client.PUT("/v1/projects/{projectId}/environments/{envId}/configurations/draft", { ...dashboard, params: { path }, body: parsed }), w.token);
   }
   async function saveDraft() {
@@ -69,6 +74,7 @@ export function Settings() {
     await w.run(async () => {
       const config = parseConfigurationFile(await readFileText(file));
       if (!window.confirm(`Replace the draft with ${file.name} (${definitionCount(config)} definitions)? The current draft is overwritten; nothing goes live until you publish.`)) return;
+      await validateConfiguration(config);
       await unwrap(client.PUT("/v1/projects/{projectId}/environments/{envId}/configurations/draft", { ...dashboard, params: { path }, body: config }), w.token);
       await invalidate.draft();
       w.notify({ kind: "success", message: `Imported ${file.name} into the draft. Review it, then publish to make it live.` });
@@ -135,7 +141,7 @@ export function Settings() {
         <div className="connection-row"><span>Public environment identifier</span><code>{w.environment.public_id}</code></div>
         <div className="connection-row"><span>Environment ID</span><code>{w.environment.id}</code></div>
         <label className="json-label">Configuration draft (JSON)<textarea className="json-editor" spellCheck={false} value={raw} onChange={(event) => setRaw(event.target.value)} /></label>
-        <div className="small-note">Edit catalog, progression, leaderboard, stat and achievement definitions together. Give an item a metadata.slot to make it equippable. Saving does not affect live players until you publish.</div>
+        <div className="small-note">Edit catalog, progression, leaderboard, stat, achievement and quest definitions together. Every collection must be present, and the complete configuration is validated before it replaces the draft. Give an item a metadata.slot to make it equippable. Saving does not affect live players until you publish.</div>
         <div className="config-transfer">
           <div><b>Import / export</b><small>Move a whole configuration between environments or projects, or keep a copy. Export saves the stored draft; import replaces the draft (publish stays separate).</small></div>
           <div className="button-row">

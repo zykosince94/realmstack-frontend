@@ -2733,7 +2733,7 @@ export interface components {
              * @description Players with a session issued today (UTC), so far.
              */
             dau_today: number;
-            /** @description 96 buckets, oldest first; a bucket counts players with a session issued within it. */
+            /** @description The 96 complete buckets before the current one, oldest first; a bucket counts players with a session issued within it (the current window is ccu_now). */
             ccu: {
                 /**
                  * Format: date-time
@@ -5702,6 +5702,7 @@ export interface operations {
             401: components["responses"]["E401"];
             403: components["responses"]["E403"];
             422: components["responses"]["E422"];
+            429: components["responses"]["E429"];
         };
     };
     getPlayersMe: {

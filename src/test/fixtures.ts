@@ -17,6 +17,7 @@ export const liveConfig = {
   leaderboards: [{ key: "global", direction: "higher" }],
   stats: [] as unknown[],
   achievements: [] as unknown[],
+  quests: [] as unknown[],
 };
 export const base = "/v1/projects/p1/environments/e1";
 
@@ -38,6 +39,7 @@ export function routes(overrides: Record<string, Handler> = {}): Record<string, 
     "GET /v1/projects/p1/environments": { body: [environment] },
     [`GET ${base}/configurations/draft`]: { body: liveConfig },
     [`GET ${base}/configurations/published`]: { body: { version: 3, config: liveConfig, published_at: "2026-11-01T00:00:00Z" } },
+    [`POST ${base}/configurations/validate`]: { body: { valid: true, errors: [] } },
     [`GET ${base}/configurations/versions`]: { body: [{ id: "v3", version: 3, config: liveConfig, published_at: "2026-11-01T00:00:00Z" }] },
     [`GET ${base}/credentials`]: { body: [{ id: "c1", key_prefix: "rs_abc123", created_at: "2026-11-01T00:00:00Z" }] },
     [`GET ${base}/activity`]: { body: activity },

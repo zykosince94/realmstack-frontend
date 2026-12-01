@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { apiError, mockApi } from "../../test/mockApi";
+import { mockApi } from "../../test/mockApi";
 import { base, liveConfig, openScreen, routes, signIn } from "../../test/fixtures";
 import { readFileText } from "../../lib/config";
 
@@ -62,8 +62,10 @@ describe("configuration import and export", () => {
     expect(server.find("POST", `${base}/configurations/publish`)).toHaveLength(0);
   });
 
-  it("refuses a file that is not a configuration and reports server validation errors", async () => {
-    mockApi(routes({ [`PUT ${base}/configurations/draft`]: apiError(422, "VALIDATION_ERROR", "The configuration is invalid.", { errors: [{ field: "items[0].key", message: "is required" }] }) }));
+  it("refuses invalid files before writing and reports server validation errors", async () => {
+    const server = mockApi(routes({
+      [`POST ${base}/configurations/validate`]: { body: { valid: false, errors: [{ field: "items[0].key", message: "is required" }] } },
+    }));
     await openSettings();
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     chooseFile(file("notes.json", { format: "something-else" }));
@@ -71,6 +73,31 @@ describe("configuration import and export", () => {
     expect(confirm).not.toHaveBeenCalled();
 
     chooseFile(file("broken.json", liveConfig));
-    expect(await screen.findByText(/The configuration is invalid/)).toBeInTheDocument();
+    expect(await screen.findByText(/The configuration is invalid\. items\[0\]\.key is required/)).toBeInTheDocument();
+    expect(server.find("PUT", `${base}/configurations/draft`)).toHaveLength(0);
+  });
+
+  it("validates the raw editor before replacing the draft", async () => {
+    const server = mockApi(routes({
+      [`POST ${base}/configurations/validate`]: { body: { valid: false, errors: [{ field: "progression[1]", message: "must be greater than progression[0]" }] } },
+    }));
+    const user = await openSettings();
+    await screen.findByLabelText("Configuration draft (JSON)");
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(await screen.findByText(/The configuration is invalid\. progression\[1\] must be greater than progression\[0\]/)).toBeInTheDocument();
+    expect(server.find("POST", `${base}/configurations/validate`)).toHaveLength(1);
+    expect(server.find("PUT", `${base}/configurations/draft`)).toHaveLength(0);
+  });
+
+  it("does not import a partial document that omits a collection", async () => {
+    const server = mockApi(routes());
+    await openSettings();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const partial = { ...liveConfig, quests: undefined };
+    chooseFile(file("partial.json", partial));
+    expect(await screen.findByRole("alert")).toHaveTextContent('The configuration needs a "quests" list.');
+    expect(confirm).not.toHaveBeenCalled();
+    expect(server.find("POST", `${base}/configurations/validate`)).toHaveLength(0);
+    expect(server.find("PUT", `${base}/configurations/draft`)).toHaveLength(0);
   });
 });
