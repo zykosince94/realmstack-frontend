@@ -1,239 +1,195 @@
 # RealmStack Dashboard
 
-![License](https://img.shields.io/badge/license-Apache--2.0-blue)
+[![CI](https://github.com/zykosince94/realmstack-frontend/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/zykosince94/realmstack-frontend/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white)
 ![Vite](https://img.shields.io/badge/Vite-7-646CFF?logo=vite&logoColor=white)
-![Node](https://img.shields.io/badge/Node-22-339933?logo=nodedotjs&logoColor=white)
-![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 
-**The control plane for a multi-tenant game backend — configure the economy, inspect players and ship live content without redeploying.**
+**The open-source control panel for a live game: design quests, tune the economy, look after players and publish changes without a redeploy.**
 
-RealmStack is a multi-tenant backend for player identity, inventory, economy, progression, leaderboards, stats, achievements, quests, cloud saves and bans. This repository is the React dashboard and the integrated Docker Compose demo. The Go API lives in the [RealmStack backend repository](https://github.com/zykosince94/realmstack).
+[RealmStack](https://github.com/zykosince94/realmstack) is a self-hosted, multi-tenant game backend written in Go. This repository is its React dashboard, its built-in documentation and the Docker Compose files that run everything together.
 
-![RealmStack dashboard showing player activity, concurrent players and daily active players](public/screenshots/dashboard.png)
+![RealmStack dashboard with online players, concurrent players and daily active players](public/screenshots/dashboard.png)
 
-[Features](#feature-map) · [Tech stack](#tech-stack) · [Screens](#screens) · [Quick start](#quick-start) · [Self-hosting](#self-hosting) · [Documentation](#documentation) · [Project layout](#project-layout)
+[Tour](#tour) · [Features](#features) · [Engineering highlights](#engineering-highlights) · [Architecture](#architecture) · [Quick start](#quick-start) · [Self-hosting](#self-hosting) · [Development](#development) · [Contributing](#open-source)
 
-## Why it stands out
+## Tour
 
-- **Everything is tenant-scoped.** Switch projects and environments without leaking state between them; every query is keyed by the active scope.
-- **Draft → validate → publish.** Edit definitions safely, see field-level validation, publish immutable versions and roll back without rewriting history.
-- **Players are first-class.** Search the directory, inspect inventory, economy, progress, stats, achievements and quests, then perform every game action from one place.
-- **A real quest editor.** Build chains, stages, prerequisites and rewards on a React Flow canvas with lanes, auto-layout and cycle prevention.
-- **AI proposes, you decide.** Bring your own OpenAI-compatible key, review a validated proposal, apply it to the draft and publish explicitly.
-- **Docs built in.** The complete feature and HTTP reference is available before sign-in, inside the dashboard and as a downloadable OpenAPI contract.
+**Design quests on a canvas.** Drag between quests to add a prerequisite, drop one in a lane to change its chain, and edit stages and rewards alongside.
 
-## Feature map
+![Quest canvas with prerequisite connections and the quest editor open](public/screenshots/quests.png)
 
-| Surface | What it gives you |
+**Look after players.** Find a player, see everything they own and have done, and grant, correct, restore or ban from one place.
+
+![Player profile with balances, management tabs, stats and flags](public/screenshots/players.png)
+
+**Build achievements from conditions and rewards.** Validation errors appear next to the field that caused them.
+
+![Achievement editor open beside the achievement cards](public/screenshots/achievements.png)
+
+**Draft content with AI.** Ask for "10 enchanted swords", review the validated proposal and apply it to the draft. Nothing goes live until you publish.
+
+![AI assistant with a generated proposal of enchanted swords](public/screenshots/ai-assistant.png)
+
+<details>
+<summary>More screens</summary>
+
+| | |
 |---|---|
-| Dashboard | Online now, 24-hour peak, active today, CCU and DAU charts with keyboard, hover and table views |
-| Players | Searchable directory, profile, balances, inventory, progression, stats, achievements, quests, saves and moderation |
-| Inventory & economy | Draft catalog for items with metadata maps, currencies, live/draft status and publish |
-| Progression | XP threshold editor, level preview and version-pinned behaviour |
-| Leaderboards | Direction, season, top scores and board configuration |
-| Stats & flags | Server-reported counters and flags, plus definition management |
-| Achievements | Condition builder, rewards, hidden goals, claim policy and claim statistics |
-| Quests | React Flow canvas, stages, prerequisites, periods, windows and rewards |
-| AI assistant | Provider settings, generation history, proposal review and draft apply |
-| Test client | Registers or signs in a demo player exactly as a game client would |
-| Documentation | Public and in-dashboard guides, HTTP reference, deployment and operations |
-| Project settings | Environments, server credentials, publish, versions, rollback, import/export and AI provider settings |
+| ![Item and currency catalog editors](public/screenshots/catalog.png) | ![Player inventory and balances](public/screenshots/player-inventory.png) |
+| Inventory and economy catalog | Player inventory |
+| ![Built-in documentation with search and API reference](public/screenshots/docs-page.png) | ![Test client for signing in a demo player](public/screenshots/test-client.png) |
+| Built-in documentation | Test client |
 
-## Tech stack
+</details>
 
-| Layer | Choice | Why it is here |
-|---|---|---|
-| UI | **React 19** | Mature ecosystem, hooks, first-class concurrent rendering and a small component model |
-| Language | **TypeScript ~5.8 strict** | Generated API types, refactor safety and errors at compile time instead of in a live game |
-| Build | **Vite 7** | Instant dev server, native ESM, tiny config, efficient lazy chunks |
-| Server state | **TanStack Query 5** | Scope-keyed caches, invalidation after mutations, retries and loading/error states without global-store boilerplate |
-| API client | **`openapi-fetch` + `openapi-typescript`** | Types generated directly from the backend contract; no hand-written request or response models |
-| Navigation | **Workspace state (no router)** | A compact administrative app with screen state, not URL-driven pages; documentation uses a single hash route |
-| Quest canvas | **React Flow + dagre + dnd-kit** | Graph editing, automatic layout and accessible drag interactions, lazy-loaded only when needed |
-| Docs renderer | **`react-markdown` + `remark-gfm`** | Contributor-friendly Markdown with tables and fenced code; no React rewrite for every guide |
-| Icons | **lucide-react** | Consistent SVG icons with tree-shaking and simple sizing |
-| Styling | **Plain CSS** | Full control of the dark console design, no runtime CSS engine, one predictable stylesheet |
-| Charts | **Hand-drawn SVG** | No chart dependency; accessible hover, keyboard readout and a table view in a tiny bundle |
-| Tests | **Vitest 4 + Testing Library + jsdom** | Fast unit and DOM tests on the same Vite pipeline as the app |
-| Lint | **ESLint 9** | Flat config, TypeScript rules and a zero-warning gate |
-| Packaging | **Docker Compose + Vite** | One command runs the dashboard and builds the API from a local backend checkout |
+## Features
+
+| When you want to | You get |
+|---|---|
+| **Design the game** | Editors for items, currencies, XP curves, leaderboards, stats, achievements and quests |
+| **Release safely** | A draft with field-level validation, immutable published versions, rollback, and import and export |
+| **Support players** | Search, full profiles, every game action on a player's behalf, cloud saves and bans |
+| **See what is happening** | Players online now, the 24-hour peak, and concurrent and daily active player charts |
+| **Integrate a game** | Server credentials, a test client, guides, an API reference and a downloadable OpenAPI file |
+| **Move faster** | An optional AI assistant that works with OpenAI or any compatible provider, using your own key |
+
+## Engineering highlights
+
+- **The API contract is checked at compile time.** The client is generated from the backend's OpenAPI file, so a changed route or field becomes a TypeScript error. No request or response type is written by hand. See [`client.ts`](src/api/client.ts).
+- **Tenants never mix on screen.** Server data is cached by project and environment, so switching scope cannot show another game's data. See [`queries.ts`](src/hooks/queries.ts).
+- **Sessions recover quietly.** Access tokens stay in memory and the refresh token in an httpOnly cookie. Because the API treats a reused refresh token as theft, startup, expiry and failed requests all share a single refresh. See [`App.tsx`](src/app/App.tsx).
+- **The quest graph cannot contain a loop.** Connections that would create one are refused as you draw them, and the graph logic is pure and unit tested. See [`quests.ts`](src/lib/quests.ts).
+- **Charts are accessible and dependency-free.** They are hand-drawn SVG with hover and keyboard readouts and a table view.
+- **Heavy screens load on demand.** The quest canvas, AI assistant and documentation are separate chunks.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  Browser[Browser] --> Web[React dashboard]
-  Web -->|/v1 proxy| API[Go API]
-  Web --> Docs[Markdown documentation]
+  subgraph Browser
+    Screens[Feature screens] --> Query[TanStack Query cache]
+    Query --> Client[Generated API client]
+  end
+  Client -->|/v1 on the same origin| API[Go API]
   API --> PG[(PostgreSQL 17)]
-  API -. optional .-> Redis[(Redis)]
-  API -. optional .-> LLM[OpenAI-compatible provider]
+  Contract[OpenAPI contract] -. generates types .-> Client
+  Contract -. checked against routes .-> API
 ```
 
-Server data lives in TanStack Query keyed by project and environment. Mutations invalidate exactly what changed. Player actions live in the Players screen and call dashboard-token admin routes; configuration screens never carry player state or server credentials.
+| Layer | Choice | Why |
+|---|---|---|
+| UI | **React 19, strict TypeScript** | Small components with types that come from the API contract |
+| Server state | **TanStack Query 5** | Caching and refetching without a global store |
+| API client | **openapi-fetch, openapi-typescript** | A typed client with almost no runtime code |
+| Quest editor | **React Flow, dagre, dnd-kit** | Graph editing, automatic layout and accessible reordering |
+| Styling | **Plain CSS** | One visual system and no runtime styling cost |
+| Build and tests | **Vite 7, Vitest, Testing Library, ESLint** | One fast toolchain for development and CI |
 
-## Screens
-
-<p align="center">
-  <img src="public/screenshots/players.png" alt="Player profile with balances, tabs and stats and flags management" width="49%">
-  <img src="public/screenshots/player-inventory.png" alt="Player profile with inventory, economy, progress, stats, achievements and quests tabs" width="49%">
-</p>
-<p align="center">
-  <img src="public/screenshots/achievements.png" alt="Achievement editor with conditions and rewards open beside the card grid" width="49%">
-  <img src="public/screenshots/quests.png" alt="Quest canvas with the quest editor and prerequisite connections open" width="49%">
-</p>
-<p align="center">
-  <img src="public/screenshots/ai-assistant.png" alt="AI assistant generating 10 enchanted swords with the proposal JSON open" width="49%">
-  <img src="public/screenshots/test-client.png" alt="Test client for registering or signing in a demo player" width="49%">
-</p>
-<p align="center">
-  <img src="public/screenshots/catalog.png" alt="Inventory and economy catalog with the item metadata map and currency editors" width="100%">
-</p>
-<p align="center">
-  <img src="public/screenshots/docs-page.png" alt="Public documentation page with search, guides and API reference" width="100%">
-</p>
+There is no router. This is a console with a fixed set of screens, so screen state is enough; the trade-off is that individual screens have no shareable URL.
 
 ## Quick start
 
-### Full stack: dashboard + API + PostgreSQL
-
-Clone the [backend repository](../realmstack-backend) into the same parent folder as this one (`realmstack-backend/` beside `realmstack-frontend/`), then run this from `realmstack-frontend/`:
+You need Git and Docker. The folder names matter: Compose builds the API from a sibling folder called `realmstack-backend`.
 
 ```sh
+git clone https://github.com/zykosince94/realmstack.git realmstack-backend
+git clone https://github.com/zykosince94/realmstack-frontend.git
+cd realmstack-frontend
 cp .env.example .env
 docker compose up -d --build --wait
 ```
 
-| Service | URL |
+Open <http://localhost:5174> and sign in as `admin@realmstack.local` with `RealmStackLocal!2026`. The form is already filled in, and the demo project has content, players and a month of activity to explore.
+
+| Service | Address |
 |---|---|
-| Dashboard | http://localhost:5174 |
-| API | http://localhost:8080 |
-| Health | http://localhost:8080/healthz |
-| Documentation | http://localhost:5174/#/docs |
+| Dashboard | <http://localhost:5174> |
+| Documentation | <http://localhost:5174/#/docs> |
+| API | <http://localhost:8080> |
 | PostgreSQL | `127.0.0.1:5434` |
 
-Containers: `realmstack-db-1`, `realmstack-api-1`, `realmstack-web-1`. Images: `realmstack-api:local`, `realmstack-web:local`. Data volume: `realmstack_db-data`. All ports bind to loopback.
-
-Local-only demo credentials:
+<details>
+<summary>Other demo credentials, ports and resetting</summary>
 
 | Purpose | Value |
 |---|---|
-| Dashboard | `admin@realmstack.local` / `RealmStackLocal!2026` |
-| Clean workspace | `admin` / `RealmStackLocal!2026` (no projects) |
+| Clean workspace, no projects | `admin` / `RealmStackLocal!2026` |
 | Player | `player@realmstack.local` / `PlayerLocal!2026` |
 | Public environment ID | `pub_realmstack_demo_dev` |
-| Demo server credential | `rs_demo.realmstack-local-server-secret` |
+| Server credential | `rs_demo.realmstack-local-server-secret` |
 
-Do not expose this stack to the internet or reuse these credentials outside a disposable environment.
+These are public demo values and the ports bind to your machine only. Do not expose this stack to the internet.
 
-To reset the demo database:
+Change `WEB_PORT`, `API_PORT` or `POSTGRES_PORT` in `.env` if a port is taken. `docker compose down` stops the stack and keeps its data; `docker compose down -v` also deletes the demo database.
 
-```sh
-docker compose down -v
-docker compose up --build
-```
-
-`down -v` deletes the local database volume. Do not run it if you need the data.
-
-### Frontend only
-
-```sh
-npm ci
-npm run dev
-```
-
-Open <http://localhost:5173>. Vite proxies `/v1` to `http://localhost:8080`; set `VITE_API_PROXY_TARGET` to change it. `VITE_*` values are public browser configuration — never put secrets there.
-
-Quality gates:
-
-```sh
-npm run lint
-npm run typecheck
-npm test
-npm run build
-```
+</details>
 
 ## Self-hosting
 
-The bundled Compose stack is a local demo. For a host you control, this repository includes the deployment files:
-
-- [`docker-compose.selfhost.yml`](docker-compose.selfhost.yml) — API, static dashboard and optional Redis
-- [`Dockerfile.selfhost`](Dockerfile.selfhost) — multi-stage dashboard build into nginx
-- [`deploy/nginx.conf`](deploy/nginx.conf) — static fallback plus `/v1` and `/healthz` proxy
-- [`.env.selfhost.example`](.env.selfhost.example) — database, JWT secret, proxy, Redis and AI settings
-
-The bundled nginx always proxies API calls and sends `X-Forwarded-For`. Set `TRUSTED_PROXIES` in `.env.selfhost` so the API uses client IPs for per-IP authentication rate limits. An empty or incorrect value makes users share the web container IP and its rate-limit buckets, allowing one client to consume the allowance and cause avoidable `429` responses for others. For the bundled private Compose network, an example is `TRUSTED_PROXIES=172.16.0.0/12,10.0.0.0/8,192.168.0.0/16`. Prefer precise proxy subnets, trust only networks your deployment controls, and do not blindly use broad ranges with a directly exposed API or a different proxy topology. Restart or recreate the API after changing this value.
-
-The **Self-hosting** page in the dashboard docs covers PostgreSQL, TLS, the first dashboard user, backups, Redis consistency and AI setup.
-
-## Documentation
-
-The documentation site is available at `#/docs` from the sign-in page and from the dashboard sidebar and account menu. It covers the product model, every feature, the complete HTTP reference, deployment and operations. Content is Markdown under `src/features/docs/content/`; the API contract can be downloaded from the page sidebar.
-
-After a backend contract change:
+For a server you control, use [`docker-compose.selfhost.yml`](docker-compose.selfhost.yml). It runs the API and a static nginx build of the dashboard against your own PostgreSQL 17, with optional Redis.
 
 ```sh
-npm run generate:api   # regenerate src/api/generated/schema.ts
-npm run sync:openapi   # copy the contract to public/openapi.yaml
-npm run check:openapi  # verify that copy matches the backend contract
+cp .env.selfhost.example .env.selfhost    # set the database URL and JWT secret
+docker compose -f docker-compose.selfhost.yml --env-file .env.selfhost up -d --build --wait
 ```
 
-Then update the human API reference when routes or behaviour changed.
+Before opening it to the internet:
 
-## Project layout
+- Put TLS in front of the web port.
+- Set `TRUSTED_PROXIES` to your proxy's address range. Otherwise all users share one sign-in rate limit.
+- Decide who can reach `POST /v1/auth/register`. It is open, so anyone who can reach it can create a dashboard account.
+
+The [self-hosting guide](src/features/docs/content/deployment-self-hosting.md) covers the first user, proxies, backups, Redis and AI setup.
+
+## Development
+
+You need Node 22. The dev server proxies `/v1` to `http://localhost:8080`; set `VITE_API_PROXY_TARGET` to change that.
+
+```sh
+npm ci
+npm run dev    # http://localhost:5173
+npm run lint && npm run typecheck && npm test && npm run build
+```
+
+CI runs the same four checks on every pull request.
+
+<details>
+<summary>After an API contract change</summary>
+
+With the backend cloned alongside as `realmstack-backend`:
+
+```sh
+npm run generate:api     # regenerate the typed client
+npm run sync:openapi     # refresh the downloadable contract
+npm run check:openapi    # confirm the copy is current
+```
+
+The generated client is committed, so builds do not need the backend.
+
+</details>
+
+<details>
+<summary>Project layout</summary>
 
 ```text
-src/main.tsx                 React root + TanStack Query provider
-src/app/                     App shell, workspace context, account menu, query client
-src/api/generated/schema.ts  generated from ../realmstack-backend/api/openapi.yaml; never edit
-src/api/client.ts            typed openapi-fetch client, unwrap(), authHeaders(), idempotencyKey()
-src/api/errors.ts            ApiError, describeError, expired-session detection
-src/hooks/queries.ts         query keys and hooks for every scoped resource
-src/lib/                     pure helpers: config, quests, AI, charts, docs
-src/features/dashboard/      player activity and charts
-src/features/players/        directory, profile, player actions, saves, moderation
-src/features/economy/        item and currency catalog editors
-src/features/progression/    XP curve editor
-src/features/leaderboards/   board configuration and top scores
-src/features/stats/          stats and flags definitions
-src/features/achievements/   achievement list and editor
-src/features/quests/         lazy-loaded React Flow quest canvas and editor
-src/features/ai-config/      lazy-loaded AI assistant and provider panel
-src/features/settings/       environments, credentials, publish, versions, import/export
-src/features/docs/           Markdown documentation, tabs, TOC, search
-src/features/test-client/    register/sign in a demo player like a game client
-src/test/                    fetch mock, fixtures, renderApp(), jsdom helpers
-public/screenshots/          README and documentation screenshots
-docker-compose.selfhost.yml  self-hosted API + static dashboard
-Dockerfile.selfhost          multi-stage dashboard build into nginx
-deploy/nginx.conf            static serving + /v1 and /healthz proxy
-.env.selfhost.example        self-hosting environment template
+src/app/          app shell, session handling, workspace context
+src/api/          typed client, errors, generated schema
+src/hooks/        queries and player actions
+src/lib/          pure helpers for configuration, quests, charts and docs
+src/features/     one folder per screen
+src/features/docs/content/    documentation, in Markdown
+src/test/         API mock, fixtures and render helpers
+deploy/           nginx configuration for self-hosting
 ```
 
-## API contract and repository relationship
+`VITE_*` variables are compiled into the public bundle, so never put a secret in one.
 
-This is an independent Git repository, but the two projects share a contract:
+</details>
 
-- `npm run generate:api` reads `../realmstack-backend/api/openapi.yaml` when both repositories are checked out side by side; the generated client is committed so CI and `npm run build` work without the backend checkout.
-- The integrated Compose file builds the API from that local backend checkout.
-- The backend's route test fails if the OpenAPI document and the real routes disagree in either direction.
+## Open source
 
-See the [RealmStack backend repository](../realmstack-backend) for the Go API, migrations, load tests and contract.
+RealmStack is licensed under [Apache 2.0](LICENSE): use it, change it and run it commercially. Issues and pull requests are welcome; start with [CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md). Release notes are in the [changelog](CHANGELOG.md).
 
-## Security and quality
-
-- Dashboard and player tokens are separate; a player token cannot call dashboard routes.
-- Player actions from the dashboard use admin idempotency keys and the same domain handlers as the game.
-- API errors are mapped to inline field errors; destructive actions require confirmation.
-- Lint stays at zero warnings; TypeScript is strict; generated types prevent contract drift.
-- `VITE_*` values are public. Server credentials stay on the backend.
-
-## Contributing and security
-
-See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the development workflow, [`SECURITY.md`](SECURITY.md) to report a vulnerability privately, and [`CHANGELOG.md`](CHANGELOG.md) for release notes.
-
-## License
-
-Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Built by [Rishabh Pandey](https://zykosince94.github.io).
