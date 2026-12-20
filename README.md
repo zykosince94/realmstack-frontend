@@ -10,6 +10,10 @@
 
 [RealmStack](https://github.com/zykosince94/realmstack) is a self-hosted, multi-tenant game backend written in Go. This repository is its React dashboard, its built-in documentation and the Docker Compose files that run everything together.
 
+## [Try the online demo](https://zykosince94.github.io/demos/realmstack/)
+
+The real dashboard with a sample game project, in your browser. There is nothing to install: the sign-in is already filled in, and the demo is read-only.
+
 ![RealmStack dashboard with online players, concurrent players and daily active players](public/screenshots/dashboard.png)
 
 [Tour](#tour) · [Features](#features) · [Engineering highlights](#engineering-highlights) · [Architecture](#architecture) · [Quick start](#quick-start) · [Self-hosting](#self-hosting) · [Development](#development) · [Contributing](#open-source)
